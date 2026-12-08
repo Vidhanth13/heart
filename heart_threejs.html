@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Particle Heart — Three.js</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050008; overflow: hidden; }
+  canvas { display: block; }
+  #hint {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    color: #ff5c8a; font: 13px/1.4 system-ui, sans-serif; opacity: .55;
+    letter-spacing: .04em; pointer-events: none; user-select: none;
+  }
+</style>
+</head>
+<body>
+<div id="hint">drag to spin · scroll to zoom</div>
+
+<!-- Three.js loaded from a CDN via an import map (no install needed) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---- 1. The three things every Three.js scene needs -------------------
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(
+  60,                                   // field of view
+  window.innerWidth / window.innerHeight,
+  0.1, 1000                             // near / far clip
+);
+camera.position.set(0, 0, 55);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+// drag-to-rotate, scroll-to-zoom — comes free with Three.js
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.8;
+
+// ---- 2. Build the heart out of particles ------------------------------
+// Same heart curve as before -> but we scatter points through a 3D VOLUME.
+function heartXY(t) {
+  const x = 16 * Math.pow(Math.sin(t), 3);
+  const y = 13 * Math.cos(t) - 5 * Math.cos(2*t)
+          - 2 * Math.cos(3*t) - Math.cos(4*t);
+  return { x, y };
+}
+
+const COUNT = 40000;                    // GPU laughs at this
+const positions = new Float32Array(COUNT * 3);
+const colors     = new Float32Array(COUNT * 3);
+const base       = new Float32Array(COUNT * 3);   // remember home positions
+
+const c1 = new THREE.Color(0xff2d75);   // hot pink
+const c2 = new THREE.Color(0xff9ec7);   // soft pink
+
+for (let i = 0; i < COUNT; i++) {
+  const t = Math.random() * Math.PI * 2;
+  const s = 0.25 + Math.random();       // scale 0.25..1.25 -> fills the body
+  const p = heartXY(t);
+
+  const x = p.x * s;
+  const y = p.y * s;
+  const z = (Math.random() - 0.5) * 8 * s;   // give it DEPTH (the 3D part)
+
+  base[i*3+0] = positions[i*3+0] = x;
+  base[i*3+1] = positions[i*3+1] = y;
+  base[i*3+2] = positions[i*3+2] = z;
+
+  const col = c1.clone().lerp(c2, Math.random());
+  colors[i*3+0] = col.r;
+  colors[i*3+1] = col.g;
+  colors[i*3+2] = col.b;
+}
+
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
+
+const material = new THREE.PointsMaterial({
+  size: 0.35,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.9,
+  blending: THREE.AdditiveBlending,     // overlapping particles glow brighter
+  depthWrite: false,
+});
+
+const points = new THREE.Points(geometry, material);
+scene.add(points);
+
+// ---- 3. Animate: a heartbeat pulse ------------------------------------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const time = clock.getElapsedTime();
+
+  // beat = gentle scale pulse, double-thump like a real heartbeat
+  const beat = 1 + 0.05 * Math.sin(time * 3)
+                 + 0.03 * Math.sin(time * 6);
+
+  const pos = geometry.attributes.position.array;
+  for (let i = 0; i < COUNT; i++) {
+    pos[i*3+0] = base[i*3+0] * beat;
+    pos[i*3+1] = base[i*3+1] * beat;
+    pos[i*3+2] = base[i*3+2] * beat;
+  }
+  geometry.attributes.position.needsUpdate = true;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// keep it sharp on window resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
